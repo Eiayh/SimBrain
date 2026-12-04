@@ -49,6 +49,18 @@
   .bar-labels { display: flex; justify-content: space-between; color: var(--ink-2); font-size: 11px; margin-top: 3px; }
   .key { display: grid; grid-template-columns: 34px 1fr; gap: 5px 8px; align-items: center; color: var(--ink-2); }
   .key svg { display: block; }
+  #editor { width: 400px; flex: none; border-right: 1px solid var(--hairline); display: flex; flex-direction: column; min-height: 0; }
+  #editor .bar2 { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--hairline); }
+  #editor h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin: 0; flex: 1; }
+  #source { flex: 1; min-height: 0; resize: none; border: 0; background: var(--page); color: var(--ink); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 10px 12px; tab-size: 2; white-space: pre; }
+  #source:focus-visible { outline: 2px solid #338ced; outline-offset: -2px; }
+  #status { padding: 6px 12px; border-top: 1px solid var(--hairline); font-size: 12px; }
+  #status.ok { color: var(--ink-2); }
+  #status.bad { color: #ff8a80; }
+  #problems { list-style: none; margin: 0; padding: 0 12px 8px; max-height: 150px; overflow-y: auto; font-size: 12px; }
+  #problems li { padding: 2px 0; cursor: pointer; }
+  #problems .err { color: #ff8a80; }
+  #problems .warn { color: var(--ink-2); }
   p.note { margin: 6px 0 0; color: var(--ink-2); font-size: 12px; }
 </style>
 </head>
@@ -72,6 +84,12 @@
   <span class="tick" id="tick">tick 0</span>
 </header>
 <main>
+  <section id="editor" aria-label="Brain source">
+    <div class="bar2"><h2>Brain source</h2><button id="restore" type="button">Restore example</button></div>
+    <textarea id="source" spellcheck="false" aria-label="Brain source code"></textarea>
+    <div id="status" role="status"></div>
+    <ul id="problems"></ul>
+  </section>
   <div id="stage">
     <canvas id="view" aria-label="Brain graph. Sensors on the left, actuators on the right; node colour shows activation."></canvas>
     <div id="scrub"><span>Replay</span><input type="range" id="scrubber" min="0" max="0" value="0" aria-label="Replay position"><span id="scrubLabel">live</span></div>
