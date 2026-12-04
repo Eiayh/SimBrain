@@ -1,10 +1,11 @@
 // Runtime facade. Compilation lives in brain_compiler; execution is a flat instruction stream.
 import { compileBrain } from "./brain_compiler/index.ts"
 import { executeInstructions, executePrelude } from "./brain_compiler/interpreter.ts"
+import type { RuntimeProgram } from "./brain_compiler/types.ts"
 import type { BrainDef } from "./types.ts"
 
 export class Network {
-  readonly program
+  readonly program: RuntimeProgram
   readonly size: number
   readonly initial: Float32Array
   readonly sensorIds: readonly number[]

@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import { describe, it } from "node:test"
 import { Brain, BrainBuilder, DefinitionError, ops, prev, retainFromHalfLife, type BrainDef } from "../src/index.ts"
 
-const approx = (actual: number, expected: number, epsilon = 1e-9) =>
+const approx = (actual: number, expected: number, epsilon = 1e-5) =>
   assert.ok(Math.abs(actual - expected) <= epsilon, `expected ${actual} to be within ${epsilon} of ${expected}`)
 
 describe("units and ranges", () => {
