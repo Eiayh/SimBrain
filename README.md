@@ -55,7 +55,7 @@ out unease = excess | mem 0.9
 ```ts
 import { BrainView } from "./src/viz/index.ts"
 
-const view = new BrainView(canvas, def)
+const view = new BrainView(canvas, def)   // def is the BrainDef the Brain runs
 view.start()
 // after each brain.tick():
 view.setFrame(brain.frame())
@@ -102,7 +102,7 @@ brain.set("sensor", 50)
 brain.tick()
 ```
 
-The `.cbrain` container has an 8-byte magic signature, a 16-bit format version, a 32-bit payload length and a compact JSON payload. The payload stores node runtime metadata, cell allocation, initial values, prelude copies, instructions, path lookup and actuator IDs. It does not store a graph definition or running state. The decoder rejects unsupported versions and malformed containers. The filesystem helpers are exposed separately from the DOM-free core; byte-level `encodeBrain` and `decodeBrain` are available from the main package.
+The `.cbrain` container has an 8-byte magic signature, a 16-bit format version, a 32-bit payload length and a compact JSON payload. The payload stores node runtime metadata, the cell count and initial cell values, the prelude and instructions. The loader reconstructs the node-to-cell, path and actuator indexes from the node metadata. It does not store a graph definition or running state. The decoder rejects unsupported versions and malformed containers. The filesystem helpers are exposed separately from the DOM-free core; byte-level `encodeBrain` and `decodeBrain` are available from the main package.
 
 ## Development
 
