@@ -6,7 +6,6 @@ import type { CopyInstruction, Instruction, RuntimeProgram, SeaNode, WeightedSou
 
 const isUnit = (node: NodeDef): node is UnitDef => node.kind !== "sensor"
 
-/** Lowers actuator- and probe-rooted SoN dependencies to domain instructions over one Float32Array. */
 export function compileBrain(def: BrainDef): RuntimeProgram {
   const analysis = analyse(def)
   if (analysis.errors.length) throw new DefinitionError(analysis.errors)
@@ -71,7 +70,7 @@ export function compileBrain(def: BrainDef): RuntimeProgram {
   }
 }
 
-/** Post-order DFS from actuator/probe roots; delayed edges do not constrain same-tick ordering. */
+/** Post-order DFS from actuator/probe roots; temporal dependencies are visited as separate roots. */
 function dependencyOrder(def: BrainDef, graph: readonly SeaNode[]): number[] {
   const byId = new Map(graph.map((node) => [node.id, node]))
   const visited = new Set<number>()
@@ -86,6 +85,8 @@ function dependencyOrder(def: BrainDef, graph: readonly SeaNode[]): number[] {
     active.delete(id)
     visited.add(id)
     order.push(id)
+    // A delayed source must still be computed each tick, but it is not a same-tick ordering edge.
+    for (const input of node.inputs) if (input.delayed) visit(input.source)
   }
   for (const node of def.nodes) {
     if (node.kind === "actuator" || (isUnit(node) && node.name !== undefined)) visit(node.id)
