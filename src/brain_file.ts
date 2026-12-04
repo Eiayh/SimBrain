@@ -1,4 +1,3 @@
-import { readFileSync, writeFileSync } from "node:fs"
 import type { Polarity } from "./types.ts"
 import type { CompiledBrain, CompiledNode } from "./compiled_brain.ts"
 import type { CopyInstruction, Instruction, RuntimeProgram } from "./brain_compiler/types.ts"
@@ -74,11 +73,4 @@ export function decodeBrain(bytes: Uint8Array): CompiledBrain {
     paths: new Map(d.m), actuators: d.o,
   }
   return { version: 1, nodes, program }
-}
-
-export function writeCompiledBrain(brain: CompiledBrain, path: string): void {
-  writeFileSync(path, encodeBrain(brain))
-}
-export function readCompiledBrain(path: string): CompiledBrain {
-  return decodeBrain(readFileSync(path))
 }

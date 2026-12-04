@@ -6,7 +6,7 @@ export { DefinitionError } from "./errors.ts"
 export { retainFromHalfLife } from "./math.ts"
 export { compileToCompiledBrain } from "./compiled_brain.ts"
 export type { CompiledBrain, CompiledNode } from "./compiled_brain.ts"
-export { decodeBrain, encodeBrain, readCompiledBrain, writeCompiledBrain } from "./brain_file.ts"
+export { decodeBrain, encodeBrain } from "./brain_file.ts"
 export * as ops from "./ops.ts"
 export { RANGE } from "./types.ts"
 export type {

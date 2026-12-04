@@ -1,9 +1,10 @@
 import assert from "node:assert/strict"
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs"
+import { mkdtempSync, rmSync } from "node:fs"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { describe, it } from "node:test"
 import { Brain, compileToCompiledBrain, decodeBrain, encodeBrain } from "../src/index.ts"
+import { readCompiledBrain, writeCompiledBrain } from "../src/brain_file_io.ts"
 import { compileBrain } from "../src/lang/index.ts"
 
 const source = `sensor input = 10
@@ -39,14 +40,13 @@ describe("compiled brain files", () => {
     }
   })
 
-  it("writes and reads files", () => {
+  it("writes and reads .cbrain files", () => {
     const dir = mkdtempSync(join(tmpdir(), "simbrain-"))
     try {
       const path = join(dir, "test.cbrain")
-      const compiled = compileToCompiledBrain(compileBrain(source))
-      writeFileSync(path, encodeBrain(compiled))
-      const loaded = decodeBrain(readFileSync(path))
-      assert.equal(loaded.program.stateSize, compiled.program.stateSize)
+      writeCompiledBrain(compileToCompiledBrain(compileBrain(source)), path)
+      const loaded = readCompiledBrain(path)
+      assert.equal(loaded.program.stateSize, compileToCompiledBrain(compileBrain(source)).program.stateSize)
     } finally { rmSync(dir, { recursive: true, force: true }) }
   })
 

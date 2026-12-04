@@ -21,6 +21,7 @@
     "./viz": "./src/viz/index.ts",
     "./lang": "./src/lang/index.ts",
     "./compiled": "./src/compiled_brain.ts",
-    "./brain-file": "./src/brain_file.ts"
+    "./brain-format": "./src/brain_file.ts",
+    "./brain-file": "./src/brain_file_io.ts"
   }
 }
