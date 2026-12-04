@@ -7,10 +7,14 @@ import { Brain, compileToCompiledBrain, decodeBrain, encodeBrain } from "../src/
 import { readCompiledBrain, writeCompiledBrain } from "../src/brain_file_io.ts"
 import { compileBrain } from "../src/lang/index.ts"
 
-const source = `sensor input = 10
+const source = `sensor input = 10.1, gate = 30
 group inner {
   probe = input | mem 0.5
   out result = prev(probe) + input
+  out mean = mean(input, gate)
+  out product = gate(input, gate)
+  out extreme = extreme(input, gate)
+  out zero = 0
 }`
 
 describe("compiled brain files", () => {
@@ -23,6 +27,7 @@ describe("compiled brain files", () => {
     assert.deepEqual(Array.from(loaded.program.initial), Array.from(compiled.program.initial))
     assert.equal(loaded.program.stateSize, compiled.program.stateSize)
     assert.deepEqual([...loaded.program.paths], [...compiled.program.paths])
+    assert.deepEqual(loaded.snapshot(), new Brain(compileBrain(source)).snapshot())
   })
 
   it("executes equivalently to a normally constructed brain, including delayed and memory state", () => {
