@@ -2,7 +2,7 @@ import type { Polarity } from "./types.ts"
 import type { CompiledBrain, CompiledNode } from "./compiled_brain.ts"
 import type { CopyInstruction, Instruction, RuntimeProgram } from "./brain_compiler/types.ts"
 
-const MAGIC = Buffer.from([0x43, 0x42, 0x52, 0x41, 0x49, 0x4e, 0x0d, 0x0a])
+const MAGIC = new Uint8Array([0x43, 0x42, 0x52, 0x41, 0x49, 0x4e, 0x0d, 0x0a])
 const FORMAT_VERSION = 1
 const HEADER_SIZE = 14
 
@@ -22,24 +22,27 @@ export function encodeBrain(brain: CompiledBrain): Uint8Array {
     a: Array.from(program.initial), p: [...program.prelude], x: [...program.instructions],
     m: [...program.paths], o: [...program.actuators],
   }
-  const payload = Buffer.from(JSON.stringify(data))
-  const header = Buffer.alloc(HEADER_SIZE)
-  MAGIC.copy(header, 0)
-  header.writeUInt16BE(FORMAT_VERSION, 8)
-  header.writeUInt32BE(payload.length, 10)
-  return Buffer.concat([header, payload])
+  const payload = new TextEncoder().encode(JSON.stringify(data))
+  const bytes = new Uint8Array(HEADER_SIZE + payload.length)
+  bytes.set(MAGIC, 0)
+  const header = new DataView(bytes.buffer)
+  header.setUint16(8, FORMAT_VERSION, false)
+  header.setUint32(10, payload.length, false)
+  bytes.set(payload, HEADER_SIZE)
+  return bytes
 }
 
 /** Decode and validate a .cbrain byte sequence. No graph analysis or runtime compilation is performed. */
 export function decodeBrain(bytes: Uint8Array): CompiledBrain {
-  const input = Buffer.from(bytes)
-  if (input.length < HEADER_SIZE || !input.subarray(0, 8).equals(MAGIC)) throw new Error("Invalid compiled brain: bad magic or truncated header")
-  const version = input.readUInt16BE(8)
+  const input = bytes instanceof Uint8Array ? bytes : new Uint8Array(bytes)
+  if (input.length < HEADER_SIZE || MAGIC.some((byte, index) => input[index] !== byte)) throw new Error("Invalid compiled brain: bad magic or truncated header")
+  const header = new DataView(input.buffer, input.byteOffset, input.byteLength)
+  const version = header.getUint16(8, false)
   if (version !== FORMAT_VERSION) throw new Error(`Unsupported compiled brain format version ${version}`)
-  const length = input.readUInt32BE(10)
+  const length = header.getUint32(10, false)
   if (length !== input.length - HEADER_SIZE) throw new Error("Invalid compiled brain: payload length mismatch")
   let raw: unknown
-  try { raw = JSON.parse(input.subarray(HEADER_SIZE).toString("utf8")) }
+  try { raw = JSON.parse(new TextDecoder().decode(input.subarray(HEADER_SIZE))) }
   catch { throw new Error("Invalid compiled brain: malformed JSON payload") }
   if (!raw || typeof raw !== "object") throw new Error("Invalid compiled brain: malformed payload")
   const d = raw as Partial<EncodedFile>
