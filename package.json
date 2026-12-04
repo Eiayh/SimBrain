@@ -4,13 +4,12 @@
   "description": "A node-based numeric brain simulator: build a graph of simple units, then tick it.",
   "type": "module",
   "main": "src/index.ts",
-  "engines": {
-    "node": ">=22.18"
-  },
+  "engines": { "node": ">=22.18" },
   "scripts": {
     "typecheck": "tsc --noEmit",
     "test": "node --test \"test/*.test.ts\"",
-    "demo": "node scripts/build-demo.mjs"
+    "demo": "node scripts/build-demo.mjs",
+    "build:brain": "node scripts/build-brain.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
@@ -20,6 +19,9 @@
   "exports": {
     ".": "./src/index.ts",
     "./viz": "./src/viz/index.ts",
-    "./lang": "./src/lang/index.ts"
+    "./lang": "./src/lang/index.ts",
+    "./compiled": "./src/compiled_brain.ts",
+    "./brain-format": "./src/brain_file.ts",
+    "./brain-file": "./src/brain_file_io.ts"
   }
 }

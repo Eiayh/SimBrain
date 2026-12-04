@@ -82,9 +82,32 @@ view.setFrame(brain.frame())
 | `src/viz/colors.ts` | Activation colour scale (OKLab, dark-surface palette) |
 | `demo/` | Demo brain and page; `scripts/build-demo.mjs` bundles it |
 
+## Ahead-of-time compiled brains
+
+Build a `.brain` source file into a `.cbrain` file during your application build:
+
+```sh
+npm run build:brain -- path/to/brain.brain
+# writes path/to/brain.cbrain
+```
+
+At distribution runtime, load the compiled file directly. This skips language parsing, definition analysis and runtime compilation:
+
+```ts
+import { Brain } from "simbrain"
+import { readCompiledBrain } from "simbrain/brain-file"
+
+const brain = Brain.fromCompiled(readCompiledBrain("./brain.cbrain"))
+brain.set("sensor", 50)
+brain.tick()
+```
+
+The `.cbrain` container has an 8-byte magic signature, a 16-bit format version, a 32-bit payload length and a compact JSON payload. The payload stores node runtime metadata, the cell count and initial cell values, the prelude and instructions. The loader reconstructs the node-to-cell, path and actuator indexes from the node metadata. It does not store a graph definition or running state. The decoder rejects unsupported versions and malformed containers. The filesystem helpers are exposed separately from the DOM-free core; byte-level `encodeBrain` and `decodeBrain` are available from the main package.
+
 ## Development
 
 ```
 npm run typecheck
 npm test        # node:test, TypeScript run directly by Node >= 22.18
+npm run build:brain -- demo/scene.brain
 ```
