@@ -1,11 +1,15 @@
-import { Brain, type Frame } from "../src/index.ts"
+import { Brain, type BrainDef, type Frame } from "../src/index.ts"
 import { BrainView, legendGradient, type HoverInfo } from "../src/viz/index.ts"
-import { SCRIPT, SCRIPT_LENGTH, buildScene } from "./scene.ts"
+import { checkBrain, type Diagnostic } from "../src/lang/index.ts"
+import { SCRIPT, SCRIPT_LENGTH } from "./scene.ts"
+import sceneSource from "./scene.brain"
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
-const def = buildScene()
-const brain = new Brain(def)
+const initial = checkBrain(sceneSource)
+if (!initial.def) throw new Error("The demo brain does not compile")
+let def: BrainDef = initial.def
+let brain = new Brain(def)
 const history: Frame[] = []
 const HISTORY = 300
 
@@ -34,34 +38,40 @@ function showTip(info: HoverInfo | null, x: number, y: number): void {
   tip.style.top = `${Math.min(window.innerHeight - tip.offsetHeight - 8, y + 16)}px`
 }
 
-const view = new BrainView($("view") as HTMLCanvasElement, def, { onHover: showTip })
+let view = new BrainView($("view") as HTMLCanvasElement, def, { onHover: showTip })
 $("legend").style.background = legendGradient(-100, 100, 11)
 
 // ---- sensors ---------------------------------------------------------------------------------
 
 const sliders = new Map<string, { input: HTMLInputElement; value: HTMLElement }>()
-for (const node of def.nodes) {
-  if (node.kind !== "sensor") continue
-  const row = document.createElement("div")
-  row.className = "sensor"
-  const [low, high] = node.polarity === "bi" ? [-100, 100] : [0, 100]
-  row.innerHTML = `<span class="name">${node.path}</span><span class="val">${node.initial}</span>
-    <input type="range" min="${low}" max="${high}" step="1" value="${node.initial}" aria-label="${node.path}"><button type="button">pulse</button>`
-  const input = row.querySelector("input") as HTMLInputElement
-  const value = row.querySelector(".val") as HTMLElement
-  sliders.set(node.path, { input, value })
-  input.addEventListener("input", () => {
-    demo.checked = false
-    brain.set(node.path, Number(input.value))
-    value.textContent = input.value
-  })
-  ;(row.querySelector("button") as HTMLButtonElement).addEventListener("click", () => {
-    demo.checked = false
-    brain.pulse(node.path, high)
-    if (!playing) tickOnce()
-  })
-  $("sensors").append(row)
+
+function buildSliders(): void {
+  sliders.clear()
+  $("sensors").replaceChildren()
+  for (const node of def.nodes) {
+    if (node.kind !== "sensor") continue
+    const row = document.createElement("div")
+    row.className = "sensor"
+    const [low, high] = node.polarity === "bi" ? [-100, 100] : [0, 100]
+    row.innerHTML = `<span class="name">${node.path}</span><span class="val">${node.initial}</span>
+      <input type="range" min="${low}" max="${high}" step="1" value="${node.initial}" aria-label="${node.path}"><button type="button">pulse</button>`
+    const input = row.querySelector("input") as HTMLInputElement
+    const value = row.querySelector(".val") as HTMLElement
+    sliders.set(node.path, { input, value })
+    input.addEventListener("input", () => {
+      demo.checked = false
+      brain.set(node.path, Number(input.value))
+      value.textContent = input.value
+    })
+    ;(row.querySelector("button") as HTMLButtonElement).addEventListener("click", () => {
+      demo.checked = false
+      brain.pulse(node.path, high)
+      if (!playing) tickOnce()
+    })
+    $("sensors").append(row)
+  }
 }
+buildSliders()
 
 function setSlider(path: string, v: number): void {
   const slider = sliders.get(path)
@@ -140,6 +150,62 @@ scrubber.addEventListener("input", () => {
   updateScrubber()
 })
 
+// ---- editor ----------------------------------------------------------------------------------
+
+const editor = $("source") as HTMLTextAreaElement
+const status = $("status")
+const problems = $("problems")
+editor.value = sceneSource
+
+function report(errors: readonly Diagnostic[], warnings: readonly Diagnostic[], nodes?: number): void {
+  const where = (d: Diagnostic) => (d.line > 0 ? `line ${d.line}:${d.col}  ` : "")
+  const esc = (t: string) => t.replace(/&/g, "&amp;").replace(/</g, "&lt;")
+  status.textContent = errors.length > 0 ? `${errors.length} error${errors.length === 1 ? "" : "s"} (showing the last good brain)` : `Applied: ${nodes} nodes, ${warnings.length} warning${warnings.length === 1 ? "" : "s"}`
+  status.className = errors.length > 0 ? "bad" : "ok"
+  problems.innerHTML =
+    errors.map((d) => `<li class="err" data-line="${d.line}">${esc(where(d) + d.message)}</li>`).join("") +
+    warnings.map((d) => `<li class="warn" data-line="${d.line}">${esc(where(d) + d.message)}</li>`).join("")
+}
+
+function apply(): void {
+  const result = checkBrain(editor.value)
+  report(result.errors, result.warnings, result.def?.nodes.length)
+  if (!result.def) return
+  def = result.def
+  brain = new Brain(def)
+  history.length = 0
+  view.destroy()
+  view = new BrainView($("view") as HTMLCanvasElement, def, { onHover: showTip })
+  buildSliders()
+  tickOnce()
+  view.start()
+}
+
+function gotoLine(line: number): void {
+  if (line < 1) return
+  const offset = editor.value.split("\n").slice(0, line - 1).reduce((n, l) => n + l.length + 1, 0)
+  editor.focus()
+  editor.setSelectionRange(offset, offset + (editor.value.split("\n")[line - 1]?.length ?? 0))
+}
+problems.addEventListener("click", (e) => gotoLine(Number((e.target as HTMLElement).dataset.line ?? 0)))
+
+let debounce = 0
+editor.addEventListener("input", () => {
+  clearTimeout(debounce)
+  debounce = window.setTimeout(apply, 350)
+})
+editor.addEventListener("keydown", (e) => {
+  if (e.key === "Tab") {
+    e.preventDefault()
+    editor.setRangeText("  ", editor.selectionStart, editor.selectionEnd, "end")
+  }
+})
+$("restore").addEventListener("click", () => {
+  editor.value = sceneSource
+  apply()
+})
+
+report([], initial.warnings, def.nodes.length)
 tickOnce()
 setPlaying(true)
 view.start()

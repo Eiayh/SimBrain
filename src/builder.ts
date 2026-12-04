@@ -79,6 +79,11 @@ export class BrainBuilder {
   private readonly problems: string[] = []
   private current = ""
 
+  /** Path of the group being built, empty at the top level. */
+  get groupPath(): string {
+    return this.current
+  }
+
   /**
    * Everything created while `fn` runs belongs to the new group. Returns whatever `fn` returns, so a macro can
    * hand back the nodes it exposes. A second group with the same name under the same parent becomes `name[2]`.

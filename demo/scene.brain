@@ -1,0 +1,50 @@
+# A small character brain: touch and noise in, posture and expression out.
+# Same brain as demo/scene.ts, written in the brain language (docs/language.md).
+
+sensor touch.head, touch.hand, touch.private, noise
+sensor snug = 50, bond = 50
+
+# How intimate is the touch, and is there any touch at all.
+group intimacy {
+  intimacy = extreme(touch.private, 0.4*touch.hand, 0.1*touch.head)
+  contact = extreme(touch.head, touch.hand, touch.private)
+}
+
+# Touch past what trust and snugness allow is intrusion; touch within it is pleasant.
+# Trust drifts toward the bond and is worn down by intrusion. It reads its own previous value.
+group comfort {
+  trust: 0.98*prev(trust) + 0.02*bond + 0.04*pleasant - 0.04*intrusion | init 50
+  allowance = 0.7*prev(trust) + 0.3*snug
+  intrusion = rise(intimacy - allowance)
+  slack = rise(allowance - intimacy)
+  pleasant = gate(contact, slack)
+}
+
+# A sudden rise in noise, held briefly as a decaying echo.
+group startle {
+  jolt = rise(delta(noise))
+  startle: jolt | peak 0.8
+}
+
+# Mood: signed valence and unsigned arousal, both with a leak.
+group mood {
+  valence: 0.12*pleasant - 0.14*intrusion - 0.1*startle | bi mem 0.8
+  arousal: 0.06*contact + 0.2*startle + 0.12*intrusion | mem 0.8
+}
+
+# Approach and withdraw inhibit each other, one tick late, so they can settle rather than lock.
+group stance {
+  approach = 0.9*rise(valence) - 0.7*prev(withdraw)
+  withdraw = 0.8*fall(valence) + 0.5*startle + 0.5*intrusion - 0.7*prev(approach)
+}
+
+group motor {
+  lean = gate(approach, contact)
+  smile = valence | sigmoid 25 0.08
+  posture = approach - withdraw | bi
+}
+
+out flinch = 0.8*startle + 0.6*intrusion
+out lean_in = motor/lean
+out smile = motor/smile
+out posture = motor/posture | bi

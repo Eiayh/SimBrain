@@ -35,6 +35,19 @@ brain.actuators()                  // { "outfit/unease": 40 }
 - **Groups** are a strict tree set by creation flow (`b.group(name, fn)`). A node's path is its group path plus its name, or `#n` (nth unnamed node in that group). Groups have no runtime behaviour. A macro is a function that opens a group and creates units.
 - **Definitions are plain data** (`BrainDef`, JSON-safe). `build()` validates and also returns warnings: `constant`, `may-clip`, `unobserved`, `ungrounded`.
 
+## Brain language
+
+Brains can also be written as text (`simbrain/lang`, documented in `docs/language.md`):
+
+```
+sensor touch, bond = 50
+excess = rise(touch - 0.7*prev(trust) - 0.3*bond)
+trust: 0.98*prev(trust) + 0.02*bond - 0.04*excess | init 50
+out unease = excess | mem 0.9
+```
+
+`compileBrain(text)` returns the same `BrainDef` the builder does; `checkBrain(text)` reports errors and warnings with line numbers. The demo has a live editor for it.
+
 ## Live view
 
 `simbrain/viz` draws a running brain on a canvas: a spring-and-repulsion layout with jelly dynamics, sensors pinned to the left and actuators to the right, nodes coloured by activation (neutral at 0, warm positive, cool negative). It is separate from the core, which stays DOM-free.
@@ -51,7 +64,7 @@ view.setFrame(brain.frame())
 - Arrowhead edges excite, flat-bar edges inhibit, dotted edges are delayed (`prev`). An edge is coloured by the signal it carries (weight x source value).
 - Groups are drawn as halos; sibling groups are pushed apart. A named unit has an outer ring; a unit with memory has a small dotted loop.
 - Nodes bob when their value jumps. Drag a node (it follows on a spring), drag the background to pan, scroll to zoom, double-click to refit. `onHover` gives tooltip data.
-- `npm run demo` bundles a demo brain with sensor sliders, a tick scrubber and an event script into `dist/demo.html` (needs esbuild).
+- `npm run demo` bundles a demo brain (editable as text beside the view) with sensor sliders, a tick scrubber and an event script into `dist/demo.html` (needs esbuild).
 
 ## Layout
 
@@ -63,6 +76,7 @@ view.setFrame(brain.frame())
 | `src/builder.ts` | `BrainBuilder`, groups, `prev` |
 | `src/ops.ts` | Node-making helpers: `over`, `under`, `invert`, `gate`, `blend`, `extreme`, `rise`, `fall`, `delta`, `leak` |
 | `src/brain.ts` | `Brain`: set, pulse, tick, read, actuators, snapshot, frame, reset |
+| `src/lang/` | The brain language: parser and compiler onto `BrainBuilder` |
 | `src/viz/layout.ts` | Force layout (Barnes-Hut repulsion, springs, group cohesion, soft pins) |
 | `src/viz/render.ts` | `BrainView`: canvas renderer and pointer interaction |
 | `src/viz/colors.ts` | Activation colour scale (OKLab, dark-surface palette) |
