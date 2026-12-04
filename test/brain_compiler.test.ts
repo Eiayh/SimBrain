@@ -25,10 +25,11 @@ describe("domain-specific brain compiler", () => {
     assert.equal(program.prelude.length, 1)
   })
 
-  it("starts dependency scheduling from actuators and preserves delayed reads", () => {
+  it("schedules an unnamed unit used only through a delayed edge", () => {
     const b = new BrainBuilder()
     const sensor = b.sensor("sensor")
-    b.actuator("lag", { inputs: [prev(sensor)] })
+    const intermediate = b.unit({ inputs: [sensor] })
+    b.actuator("lag", { inputs: [prev(intermediate)] })
     const brain = new Brain(b.build())
     brain.set("sensor", 40)
     brain.tick()
