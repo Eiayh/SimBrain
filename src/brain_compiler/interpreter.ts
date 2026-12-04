@@ -14,33 +14,39 @@ export function executeInstructions(program: RuntimeProgram, state: Float32Array
         break
       case "wsum":
       case "wmean": {
-        let total = 0
-        for (const term of instruction.terms) total += state[term.source] * term.weight
-        state[dest] = instruction.op === "wmean" ? total / instruction.terms.length : total
+        const first = instruction.terms[0]
+        let total = Math.fround(state[first.source] * first.weight)
+        for (let i = 1; i < instruction.terms.length; i++) {
+          const term = instruction.terms[i]
+          total = Math.fround(total + state[term.source] * term.weight)
+        }
+        state[dest] = total
+        if (instruction.op === "wmean") state[dest] = state[dest] / instruction.terms.length
         break
       }
       case "wprod": {
-        let product = state[instruction.terms[0].source] * instruction.terms[0].weight
+        const first = instruction.terms[0]
+        let product = Math.fround(state[first.source] * first.weight)
         for (let i = 1; i < instruction.terms.length; i++) {
           const term = instruction.terms[i]
-          product *= (state[term.source] * term.weight) / 100
+          product = Math.fround(product * (state[term.source] * term.weight) / 100)
         }
         state[dest] = product
         break
       }
       case "wextreme": {
         const first = instruction.terms[0]
-        let value = state[first.source] * first.weight
+        let value = Math.fround(state[first.source] * first.weight)
         for (let i = 1; i < instruction.terms.length; i++) {
           const term = instruction.terms[i]
           const candidate = state[term.source] * term.weight
-          if (Math.abs(candidate) > Math.abs(value)) value = candidate
+          if (Math.abs(candidate) > Math.abs(value)) value = Math.fround(candidate)
         }
         state[dest] = value
         break
       }
       case "shape":
-        state[dest] = applyActivation(instruction.activation, state[dest] + instruction.bias, instruction.polarity)
+        state[dest] = applyActivation(instruction.activation, Math.fround(state[dest] + instruction.bias), instruction.polarity)
         break
       case "memory": {
         const kept = instruction.memory.retain * state[instruction.previous]
