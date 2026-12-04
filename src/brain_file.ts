@@ -6,15 +6,14 @@ const MAGIC = new Uint8Array([0x43, 0x42, 0x52, 0x41, 0x49, 0x4e, 0x0d, 0x0a])
 const FORMAT_VERSION = 1
 const HEADER_SIZE = 14
 
-type EncodedNode = [string, string | null, "sensor" | "unit" | "actuator", string, Polarity, number]
-type EncodedFile = { v: 1; n: EncodedNode[]; s: number; a: number[]; p: CopyInstruction[]; x: Instruction[] }
+type EncodedNode = [string, string | null, "sensor" | "unit" | "actuator", string, Polarity]
+type EncodedFile = { n: EncodedNode[]; s: number; a: number[]; p: CopyInstruction[]; x: Instruction[] }
 
 /** Encode a compiled brain as a versioned binary container with a compact JSON payload. */
 export function encodeBrain(brain: CompiledBrain): Uint8Array {
   const program = brain.program
   const data: EncodedFile = {
-    v: 1,
-    n: brain.nodes.map((node) => [node.path, node.name ?? null, node.kind, node.group, node.polarity, node.initial]),
+    n: brain.nodes.map((node) => [node.path, node.name ?? null, node.kind, node.group, node.polarity]),
     s: program.stateSize, a: Array.from(program.initial),
     p: [...program.prelude], x: [...program.instructions],
   }
@@ -42,25 +41,26 @@ export function decodeBrain(bytes: Uint8Array): CompiledBrain {
   catch { throw new Error("Invalid compiled brain: malformed JSON payload") }
   if (!raw || typeof raw !== "object") throw new Error("Invalid compiled brain: malformed payload")
   const d = raw as Partial<EncodedFile>
-  if (d.v !== 1 || !Array.isArray(d.n) || !Number.isSafeInteger(d.s) || (d.s ?? -1) < 0 ||
+  if (!Array.isArray(d.n) || !Number.isSafeInteger(d.s) || (d.s ?? -1) < 0 ||
       !Array.isArray(d.a) || !Array.isArray(d.p) || !Array.isArray(d.x)) {
     throw new Error("Invalid compiled brain: missing or invalid fields")
   }
+  const size = d.s!
+  if (size < d.n.length || d.a.length !== size || d.a.some((value) => !Number.isFinite(value))) {
+    throw new Error("Invalid compiled brain: invalid cell count or initial values")
+  }
   const nodes: CompiledNode[] = d.n.map((row, id) => {
-    if (!Array.isArray(row) || row.length !== 6 || typeof row[0] !== "string" ||
+    if (!Array.isArray(row) || row.length !== 5 || typeof row[0] !== "string" ||
         !(row[1] === null || typeof row[1] === "string") ||
         !["sensor", "unit", "actuator"].includes(row[2]) ||
-        typeof row[3] !== "string" || !["uni", "bi"].includes(row[4]) || !Number.isFinite(row[5])) {
+        typeof row[3] !== "string" || !["uni", "bi"].includes(row[4]) || !row[0]) {
       throw new Error("Invalid compiled brain: invalid node metadata")
     }
-    const [path, name, kind, group, polarity, initial] = row
-    return { id, path, ...(name === null ? {} : { name }), kind, group, polarity, initial }
+    const [path, name, kind, group, polarity] = row
+    return { id, path, ...(name === null ? {} : { name }), kind, group, polarity, initial: d.a![id] }
   })
-  const size = d.s!
-  if (size < nodes.length || d.a.length !== size || d.a.some((value) => !Number.isFinite(value)) ||
-      nodes.some((node, id) => !node.path || d.a![id] !== node.initial) ||
-      new Set(nodes.map((node) => node.path)).size !== nodes.length) {
-    throw new Error("Invalid compiled brain: inconsistent runtime metadata")
+  if (new Set(nodes.map((node) => node.path)).size !== nodes.length) {
+    throw new Error("Invalid compiled brain: duplicate node paths")
   }
   const program: RuntimeProgram = {
     stateSize: size,
