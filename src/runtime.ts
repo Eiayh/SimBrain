@@ -1,95 +1,33 @@
-// The runtime: a validated definition compiled to flat arrays, and the one-tick evaluation over them.
-// It knows nothing about names, groups or sensors being set; Brain (brain.ts) owns state and the outside interface.
-
-import { analyse } from "./analysis.ts"
-import { DefinitionError } from "./errors.ts"
-import { applyActivation, clamp } from "./math.ts"
-import type { Activation, BrainDef, Combiner, Memory, Polarity } from "./types.ts"
-
-type CompiledUnit = {
-  readonly index: number
-  readonly combine: Combiner
-  readonly bias: number
-  readonly activation: Activation
-  readonly polarity: Polarity
-  readonly memory: Memory | undefined
-  readonly from: Int32Array
-  readonly weight: Float64Array
-  readonly delayed: Uint8Array
-}
+// Runtime facade. Compilation lives in brain_compiler; execution is a flat instruction stream.
+import { compileBrain } from "./brain_compiler/index.ts"
+import { executeInstructions, executePrelude } from "./brain_compiler/interpreter.ts"
+import type { RuntimeProgram } from "./brain_compiler/types.ts"
+import type { BrainDef } from "./types.ts"
 
 export class Network {
+  readonly program: RuntimeProgram
   readonly size: number
-  /** Ids of the sensor nodes. Their values are written by the caller before each `step`. */
-  readonly sensors: readonly number[]
-  /** Each node's value before the first tick. */
-  readonly initial: Float64Array
-  private readonly units: readonly CompiledUnit[]
+  readonly initial: Float32Array
+  readonly sensorIds: readonly number[]
+  readonly actuatorIds: readonly number[]
 
-  /** Throws a `DefinitionError` if the definition is invalid. */
   constructor(def: BrainDef) {
-    const analysis = analyse(def)
-    if (analysis.errors.length > 0) throw new DefinitionError(analysis.errors)
-
-    this.size = def.nodes.length
-    this.initial = Float64Array.from(def.nodes, (node) => node.initial)
-    this.sensors = def.nodes.filter((node) => node.kind === "sensor").map((node) => node.id)
-
-    const units: CompiledUnit[] = []
-    for (const id of analysis.order) {
-      const node = def.nodes[id]
-      if (node.kind === "sensor") continue
-      units.push({
-        index: id,
-        combine: node.combine,
-        bias: node.bias,
-        activation: node.activation,
-        polarity: node.polarity,
-        memory: node.memory,
-        from: Int32Array.from(node.inputs, (edge) => edge.from),
-        weight: Float64Array.from(node.inputs, (edge) => edge.weight),
-        delayed: Uint8Array.from(node.inputs, (edge) => (edge.delayed ? 1 : 0)),
-      })
-    }
-    this.units = units
+    this.program = compileBrain(def)
+    this.size = this.program.stateSize
+    this.initial = this.program.initial
+    this.sensorIds = Array.from(def.nodes.filter((node) => node.kind === "sensor"), (node) => node.id)
+    this.actuatorIds = this.program.actuators
   }
 
-  /**
-   * Evaluates one tick in place. `values` must already hold this tick's sensor values; every other entry is overwritten.
-   * Immediate inputs read `values` (computed earlier this tick); delayed inputs and a unit's own memory read `prev`.
-   */
-  step(values: Float64Array, prev: Float64Array): void {
-    for (const unit of this.units) {
-      const { from, weight, delayed } = unit
-      const count = from.length
-      const read = (i: number) => weight[i] * (delayed[i] ? prev[from[i]] : values[from[i]])
+  stepPrelude(state: Float32Array): void {
+    executePrelude(this.program, state)
+  }
 
-      let combined = 0
-      switch (unit.combine) {
-        case "sum":
-        case "mean":
-          for (let i = 0; i < count; i++) combined += read(i)
-          if (unit.combine === "mean") combined /= count
-          break
-        case "product":
-          combined = read(0)
-          for (let i = 1; i < count; i++) combined = (combined * read(i)) / 100
-          break
-        case "extreme":
-          combined = read(0)
-          for (let i = 1; i < count; i++) {
-            const candidate = read(i)
-            if (Math.abs(candidate) > Math.abs(combined)) combined = candidate
-          }
-          break
-      }
+  execute(state: Float32Array): void {
+    executeInstructions(this.program, state)
+  }
 
-      let out = applyActivation(unit.activation, combined + unit.bias, unit.polarity)
-      if (unit.memory) {
-        const kept = unit.memory.retain * prev[unit.index]
-        out = unit.memory.mode === "integrate" ? kept + out : Math.abs(kept) > Math.abs(out) ? kept : out
-      }
-      values[unit.index] = clamp(out, unit.polarity)
-    }
+  cell(nodeId: number): number {
+    return this.program.nodeCells[nodeId]
   }
 }
