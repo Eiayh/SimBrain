@@ -62,6 +62,42 @@ export function decodeBrain(bytes: Uint8Array): CompiledBrain {
   if (new Set(nodes.map((node) => node.path)).size !== nodes.length) {
     throw new Error("Invalid compiled brain: duplicate node paths")
   }
+  const validCell = (cell: unknown): cell is number => Number.isInteger(cell) && (cell as number) >= 0 && (cell as number) < size
+  const validPolarity = (value: unknown): value is Polarity => value === "uni" || value === "bi"
+  const validActivation = (value: unknown): boolean => {
+    if (!value || typeof value !== "object") return false
+    const activation = value as Record<string, unknown>
+    if (activation.kind === "linear" || activation.kind === "rectify" || activation.kind === "fold") return true
+    if (activation.kind === "step") return Number.isFinite(activation.threshold)
+    return activation.kind === "sigmoid" && Number.isFinite(activation.midpoint) && Number.isFinite(activation.steepness)
+  }
+  const validMemory = (value: unknown): boolean => {
+    if (!value || typeof value !== "object") return false
+    const memory = value as Record<string, unknown>
+    return Number.isFinite(memory.retain) && (memory.retain as number) >= 0 && (memory.retain as number) < 1 &&
+      (memory.mode === "integrate" || memory.mode === "peak")
+  }
+  const validPrelude = d.p.every((item) => item && item.op === "copy" && validCell(item.dest) && validCell(item.source))
+  const validInstructions = d.x.every((item) => {
+    if (!item || typeof item !== "object" || !validCell(item.dest)) return false
+    switch (item.op) {
+      case "zero": return true
+      case "wsum":
+      case "wmean":
+      case "wprod":
+      case "wextreme":
+        return Array.isArray(item.terms) && item.terms.length > 0 &&
+          item.terms.every((term) => term && validCell(term.source) && Number.isFinite(term.weight))
+      case "shape":
+        return Number.isFinite(item.bias) && validActivation(item.activation) && validPolarity(item.polarity)
+      case "memory":
+        return validCell(item.previous) && validMemory(item.memory)
+      case "clamp":
+        return validPolarity(item.polarity)
+      default: return false
+    }
+  })
+  if (!validPrelude || !validInstructions) throw new Error("Invalid compiled brain: invalid runtime instructions")
   const program: RuntimeProgram = {
     stateSize: size,
     nodeCells: Int32Array.from(nodes, (node) => node.id),
