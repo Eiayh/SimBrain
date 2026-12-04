@@ -11,18 +11,10 @@ export class Network {
   readonly initial: Float32Array
   readonly sensorIds: readonly number[]
   readonly actuatorIds: readonly number[]
-  readonly nodes: CompiledBrain["nodes"]
 
   constructor(input: BrainDef | CompiledBrain) {
-    if ("program" in input) {
-      this.program = input.program
-      this.nodes = input.nodes
-      this.sensorIds = input.nodes.filter((node) => node.kind === "sensor").map((node) => node.id)
-    } else {
-      this.program = compileBrain(input)
-      this.nodes = input.nodes
-      this.sensorIds = input.nodes.filter((node) => node.kind === "sensor").map((node) => node.id)
-    }
+    this.program = "program" in input ? input.program : compileBrain(input)
+    this.sensorIds = input.nodes.filter((node) => node.kind === "sensor").map((node) => node.id)
     this.size = this.program.stateSize
     this.initial = this.program.initial
     this.actuatorIds = this.program.actuators
