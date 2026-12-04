@@ -3,34 +3,29 @@ import { describe, it } from "node:test"
 import { Brain, BrainBuilder, prev } from "../src/index.ts"
 import { compileBrain } from "../src/brain_compiler/index.ts"
 
-describe("flat brain compiler", () => {
-  it("lowers weighted sums into one in-place accumulator", () => {
+describe("domain-specific brain compiler", () => {
+  it("lowers a multiplicative gate to one weighted-product instruction", () => {
     const b = new BrainBuilder()
     const a = b.sensor("a")
     const c = b.sensor("c")
-    const d = b.sensor("d")
-    const out = b.actuator("out", { inputs: [[a, 0.5], [c, 0.25], [d, 0.25]] })
+    const out = b.actuator("out", { combine: "product", inputs: [[a, 1], [c, 1]] })
     const program = compileBrain(b.build())
-    const dest = program.nodeCells[out.id]
-    const accumulation = program.instructions.filter((instruction) =>
-      (instruction.op === "mul" || instruction.op === "mac") && instruction.dest === dest)
-    assert.deepEqual(accumulation.map((instruction) => instruction.op), ["mul", "mac", "mac"])
-    assert.equal(program.stateSize, 4)
+    const instruction = program.instructions.find((item) => item.op === "wprod" && item.dest === program.nodeCells[out.id])
+    assert.ok(instruction)
+    assert.equal(instruction.terms.length, 2)
+    assert.equal(program.instructions.some((item) => item.op === "mul" || item.op === "mac" || item.op === "product"), false)
   })
 
-  it("allocates previous-value cells only for delayed sources and memory", () => {
+  it("emits delayed-value copies without retaining a previous-cell map", () => {
     const b = new BrainBuilder()
     const sensor = b.sensor("sensor")
-    const live = b.sensor("live")
     b.actuator("lag", { inputs: [prev(sensor)] })
-    b.actuator("now", { inputs: [live] })
     const program = compileBrain(b.build())
-    assert.ok(program.previousCells[sensor.id] >= 0)
-    assert.equal(program.previousCells[live.id], -1)
+    assert.equal("previousCells" in program, false)
     assert.equal(program.prelude.length, 1)
   })
 
-  it("preserves delayed sensor reads across sensor updates", () => {
+  it("starts dependency scheduling from actuators and preserves delayed reads", () => {
     const b = new BrainBuilder()
     const sensor = b.sensor("sensor")
     b.actuator("lag", { inputs: [prev(sensor)] })

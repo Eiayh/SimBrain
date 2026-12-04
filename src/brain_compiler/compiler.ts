@@ -2,55 +2,68 @@ import { analyse } from "../analysis.ts"
 import { DefinitionError } from "../errors.ts"
 import type { BrainDef, NodeDef, UnitDef } from "../types.ts"
 import { buildSeaOfNodes } from "./sea_of_nodes.ts"
-import type { CopyInstruction, Instruction, RuntimeProgram, SeaNode } from "./types.ts"
+import type { CopyInstruction, Instruction, RuntimeProgram, SeaNode, WeightedSource } from "./types.ts"
 
 const isUnit = (node: NodeDef): node is UnitDef => node.kind !== "sensor"
 
-/** Lowers a validated definition into a compact, straight-line program over one Float32Array. */
+/** Lowers actuator-rooted SoN dependencies to domain instructions over a single Float32Array. */
 export function compileBrain(def: BrainDef): RuntimeProgram {
   const analysis = analyse(def)
   if (analysis.errors.length) throw new DefinitionError(analysis.errors)
 
   const graph = buildSeaOfNodes(def)
-  const graphById = new Map(graph.map((node) => [node.id, node]))
-  // Every node remains individually addressable through Brain.read(path), so node cells are observable.
+  const byId = new Map(graph.map((node) => [node.id, node]))
   const nodeCells = Int32Array.from(def.nodes, (_, id) => id)
-  const previousCells = new Int32Array(def.nodes.length).fill(-1)
-  const needsPrevious = new Set<number>()
-
-  for (const node of graph) {
-    if (node.memory) needsPrevious.add(node.id)
-    for (const input of node.inputs) if (input.delayed) needsPrevious.add(input.source)
-  }
-
+  const previousCell = new Int32Array(def.nodes.length).fill(-1)
   let nextCell = def.nodes.length
   const prelude: CopyInstruction[] = []
-  for (const id of [...needsPrevious].sort((a, b) => a - b)) {
-    const cell = nextCell++
-    previousCells[id] = cell
-    prelude.push({ op: "copy", dest: cell, source: nodeCells[id] })
-  }
-
   const instructions: Instruction[] = []
-  for (const id of analysis.order) {
-    const node = def.nodes[id]
-    if (!isUnit(node)) continue
-    const seaNode = graphById.get(id)
-    if (seaNode) lowerNode(seaNode, nodeCells, previousCells, instructions)
+  const ordered = dependencyOrder(def, graph)
+
+  for (const id of ordered) {
+    const node = byId.get(id)
+    if (!node) continue
+    const terms: WeightedSource[] = node.inputs.map((input) => {
+      if (!input.delayed) return { source: nodeCells[input.source], weight: input.weight }
+      let cell = previousCell[input.source]
+      if (cell < 0) {
+        cell = nextCell++
+        previousCell[input.source] = cell
+        prelude.push({ op: "copy", dest: cell, source: nodeCells[input.source] })
+      }
+      return { source: cell, weight: input.weight }
+    })
+    const dest = nodeCells[id]
+    if (terms.length === 0) instructions.push({ op: "zero", dest })
+    else {
+      const op = node.combine === "sum" ? "wsum"
+        : node.combine === "mean" ? "wmean"
+        : node.combine === "product" ? "wprod" : "wextreme"
+      instructions.push({ op, dest, terms })
+    }
+    instructions.push({ op: "shape", dest, bias: node.bias, activation: node.activation, polarity: node.polarity })
+    if (node.memory) {
+      let previous = previousCell[id]
+      if (previous < 0) {
+        previous = nextCell++
+        previousCell[id] = previous
+        prelude.push({ op: "copy", dest: previous, source: dest })
+      }
+      instructions.push({ op: "memory", dest, previous, memory: node.memory })
+    }
+    instructions.push({ op: "clamp", dest, polarity: node.polarity })
   }
 
   const initial = new Float32Array(nextCell)
   for (const node of def.nodes) initial[nodeCells[node.id]] = node.initial
-  for (let id = 0; id < previousCells.length; id++) {
-    const cell = previousCells[id]
+  for (let id = 0; id < previousCell.length; id++) {
+    const cell = previousCell[id]
     if (cell >= 0) initial[cell] = def.nodes[id].initial
   }
-
   return {
     stateSize: nextCell,
     nodeCells,
     sensorCells: Int32Array.from(def.nodes.filter((node) => node.kind === "sensor"), (node) => nodeCells[node.id]),
-    previousCells,
     initial,
     prelude,
     instructions,
@@ -59,42 +72,26 @@ export function compileBrain(def: BrainDef): RuntimeProgram {
   }
 }
 
-function lowerNode(
-  node: SeaNode,
-  nodeCells: Int32Array,
-  previousCells: Int32Array,
-  output: Instruction[],
-): void {
-  const dest = nodeCells[node.id]
-  const inputs = node.inputs.map((input) => ({
-    source: input.delayed ? previousCells[input.source] : nodeCells[input.source],
-    weight: input.weight,
-  }))
-
-  if (inputs.length === 0) {
-    output.push({ op: "zero", dest })
-  } else {
-    const [first, ...rest] = inputs
-    if (node.combine === "sum" || node.combine === "mean") {
-      output.push({ op: "mul", dest, source: first.source, weight: first.weight })
-      // A weighted sum is a single accumulator: no intermediate value cells are materialised.
-      for (const input of rest) output.push({ op: "mac", dest, source: input.source, weight: input.weight })
-      if (node.combine === "mean") output.push({ op: "scale", dest, factor: 1 / inputs.length })
-    } else if (node.combine === "product") {
-      output.push({ op: "mul", dest, source: first.source, weight: first.weight })
-      for (const input of rest) output.push({ op: "product", dest, source: input.source, weight: input.weight })
-    } else {
-      output.push({ op: "mul", dest, source: first.source, weight: first.weight })
-      for (const input of rest) output.push({ op: "extreme", dest, source: input.source, weight: input.weight })
-    }
+/** Post-order DFS from actuator roots; delayed edges are temporal inputs, not same-tick ordering edges. */
+function dependencyOrder(def: BrainDef, graph: readonly SeaNode[]): number[] {
+  const byId = new Map(graph.map((node) => [node.id, node]))
+  const visited = new Set<number>()
+  const active = new Set<number>()
+  const order: number[] = []
+  const visit = (id: number): void => {
+    if (visited.has(id) || active.has(id)) return
+    const node = byId.get(id)
+    if (!node) return
+    active.add(id)
+    for (const input of node.inputs) if (!input.delayed) visit(input.source)
+    active.delete(id)
+    visited.add(id)
+    order.push(id)
   }
-
-  if (node.bias !== 0) output.push({ op: "add", dest, value: node.bias })
-  output.push({ op: "activate", dest, activation: node.activation, polarity: node.polarity })
-  if (node.memory) {
-    const previous = previousCells[node.id]
-    if (previous < 0) throw new Error(`Compiler failed to allocate previous cell for node ${node.id}`)
-    output.push({ op: "memory", dest, previous, memory: node.memory })
-  }
-  output.push({ op: "clamp", dest, polarity: node.polarity })
+  for (const node of def.nodes) if (node.kind === "actuator") visit(node.id)
+  // Preserve the public ability to inspect named probes and otherwise-unobserved nodes.
+  for (const node of def.nodes) if (isUnit(node) && node.name !== undefined) visit(node.id)
+  // The Brain API exposes paths for every node, so retain computed values even outside actuator cones.
+  for (const node of def.nodes) if (isUnit(node)) visit(node.id)
+  return order
 }
