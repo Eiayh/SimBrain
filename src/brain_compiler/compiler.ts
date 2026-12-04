@@ -6,7 +6,7 @@ import type { CopyInstruction, Instruction, RuntimeProgram, SeaNode, WeightedSou
 
 const isUnit = (node: NodeDef): node is UnitDef => node.kind !== "sensor"
 
-/** Lowers actuator-rooted SoN dependencies to domain instructions over a single Float32Array. */
+/** Lowers actuator- and probe-rooted SoN dependencies to domain instructions over one Float32Array. */
 export function compileBrain(def: BrainDef): RuntimeProgram {
   const analysis = analyse(def)
   if (analysis.errors.length) throw new DefinitionError(analysis.errors)
@@ -18,9 +18,8 @@ export function compileBrain(def: BrainDef): RuntimeProgram {
   let nextCell = def.nodes.length
   const prelude: CopyInstruction[] = []
   const instructions: Instruction[] = []
-  const ordered = dependencyOrder(def, graph)
 
-  for (const id of ordered) {
+  for (const id of dependencyOrder(def, graph)) {
     const node = byId.get(id)
     if (!node) continue
     const terms: WeightedSource[] = node.inputs.map((input) => {
@@ -72,7 +71,7 @@ export function compileBrain(def: BrainDef): RuntimeProgram {
   }
 }
 
-/** Post-order DFS from actuator roots; delayed edges are temporal inputs, not same-tick ordering edges. */
+/** Post-order DFS from actuator/probe roots; delayed edges do not constrain same-tick ordering. */
 function dependencyOrder(def: BrainDef, graph: readonly SeaNode[]): number[] {
   const byId = new Map(graph.map((node) => [node.id, node]))
   const visited = new Set<number>()
@@ -88,10 +87,8 @@ function dependencyOrder(def: BrainDef, graph: readonly SeaNode[]): number[] {
     visited.add(id)
     order.push(id)
   }
-  for (const node of def.nodes) if (node.kind === "actuator") visit(node.id)
-  // Preserve the public ability to inspect named probes and otherwise-unobserved nodes.
-  for (const node of def.nodes) if (isUnit(node) && node.name !== undefined) visit(node.id)
-  // The Brain API exposes paths for every node, so retain computed values even outside actuator cones.
-  for (const node of def.nodes) if (isUnit(node)) visit(node.id)
+  for (const node of def.nodes) {
+    if (node.kind === "actuator" || (isUnit(node) && node.name !== undefined)) visit(node.id)
+  }
   return order
 }
