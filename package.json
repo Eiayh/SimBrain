@@ -9,10 +9,16 @@
   },
   "scripts": {
     "typecheck": "tsc --noEmit",
-    "test": "node --test \"test/*.test.ts\""
+    "test": "node --test \"test/*.test.ts\"",
+    "demo": "node scripts/build-demo.mjs"
   },
   "devDependencies": {
     "@types/node": "^22.0.0",
-    "typescript": "^5.9.0"
+    "typescript": "^5.9.0",
+    "esbuild": "^0.25.0"
+  },
+  "exports": {
+    ".": "./src/index.ts",
+    "./viz": "./src/viz/index.ts"
   }
 }

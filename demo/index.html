@@ -1,0 +1,109 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>SimBrain live view</title>
+<style>
+  :root {
+    color-scheme: dark;
+    --page: #0b0b0b;
+    --surface: #191919;
+    --ink: #efefef;
+    --ink-2: #9c9c9c;
+    --hairline: #303030;
+    --baseline: #474747;
+    --font: system-ui, -apple-system, "Segoe UI", sans-serif;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--page); color: var(--ink); font: 13px/1.4 var(--font); display: flex; flex-direction: column; }
+  header { display: flex; align-items: center; gap: 14px; padding: 10px 16px; border-bottom: 1px solid var(--hairline); flex-wrap: wrap; }
+  header h1 { font-size: 14px; font-weight: 600; margin: 0 8px 0 0; }
+  header .sub { color: var(--ink-2); }
+  button, select { font: inherit; color: var(--ink); background: var(--surface); border: 1px solid var(--baseline); border-radius: 6px; padding: 4px 10px; cursor: pointer; }
+  button:hover, select:hover { border-color: var(--ink-2); }
+  button:focus-visible, select:focus-visible, input:focus-visible { outline: 2px solid #338ced; outline-offset: 1px; }
+  label.check { display: inline-flex; align-items: center; gap: 6px; color: var(--ink-2); cursor: pointer; }
+  .grow { flex: 1; }
+  .tick { color: var(--ink-2); font-variant-numeric: tabular-nums; min-width: 78px; text-align: right; }
+  main { flex: 1; min-height: 0; display: flex; }
+  #stage { position: relative; flex: 1; min-width: 0; background: var(--surface); }
+  canvas { display: block; width: 100%; height: 100%; }
+  #scrub { position: absolute; left: 16px; right: 16px; bottom: 10px; display: flex; align-items: center; gap: 10px; color: var(--ink-2); font-variant-numeric: tabular-nums; }
+  #scrub input { flex: 1; accent-color: #9c9c9c; }
+  #tip { position: fixed; pointer-events: none; display: none; background: var(--page); border: 1px solid var(--baseline); border-radius: 6px; padding: 7px 9px; font-size: 12px; min-width: 170px; z-index: 5; }
+  #tip .path { font-weight: 600; }
+  #tip .dim { color: var(--ink-2); }
+  #tip table { border-collapse: collapse; margin-top: 4px; width: 100%; }
+  #tip td { padding: 1px 0; font-variant-numeric: tabular-nums; }
+  #tip td:last-child { text-align: right; }
+  aside { width: 270px; flex: none; border-left: 1px solid var(--hairline); padding: 12px 14px; overflow-y: auto; display: flex; flex-direction: column; gap: 14px; }
+  aside h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin: 0 0 6px; }
+  .sensor { display: grid; grid-template-columns: 1fr auto; gap: 2px 8px; margin-bottom: 9px; }
+  .sensor .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sensor .val { color: var(--ink-2); font-variant-numeric: tabular-nums; text-align: right; }
+  .sensor input[type=range] { grid-column: 1; width: 100%; accent-color: #9c9c9c; }
+  .sensor button { grid-column: 2; grid-row: 2; padding: 1px 8px; font-size: 12px; }
+  .bar { height: 10px; border-radius: 3px; border: 1px solid var(--hairline); }
+  .bar-labels { display: flex; justify-content: space-between; color: var(--ink-2); font-size: 11px; margin-top: 3px; }
+  .key { display: grid; grid-template-columns: 34px 1fr; gap: 5px 8px; align-items: center; color: var(--ink-2); }
+  .key svg { display: block; }
+  p.note { margin: 6px 0 0; color: var(--ink-2); font-size: 12px; }
+</style>
+</head>
+<body>
+<header>
+  <h1>SimBrain <span class="sub">live view</span></h1>
+  <button id="play" aria-pressed="true">Pause</button>
+  <button id="step">Step</button>
+  <label class="check">Speed
+    <select id="speed" aria-label="Ticks per second">
+      <option value="1">1 tick/s</option>
+      <option value="2">2 tick/s</option>
+      <option value="4" selected>4 tick/s</option>
+      <option value="8">8 tick/s</option>
+      <option value="16">16 tick/s</option>
+    </select>
+  </label>
+  <label class="check"><input type="checkbox" id="demo" checked> Demo sequence</label>
+  <button id="reset">Reset</button>
+  <span class="grow"></span>
+  <span class="tick" id="tick">tick 0</span>
+</header>
+<main>
+  <div id="stage">
+    <canvas id="view" aria-label="Brain graph. Sensors on the left, actuators on the right; node colour shows activation."></canvas>
+    <div id="scrub"><span>Replay</span><input type="range" id="scrubber" min="0" max="0" value="0" aria-label="Replay position"><span id="scrubLabel">live</span></div>
+  </div>
+  <aside>
+    <section>
+      <h2>Sensors</h2>
+      <div id="sensors"></div>
+      <p class="note">Sliders hold a value. Pulse sets the sensor to full for one tick.</p>
+    </section>
+    <section>
+      <h2>Activation</h2>
+      <div class="bar" id="legend"></div>
+      <div class="bar-labels"><span>−100 inhibited</span><span>0</span><span>+100 active</span></div>
+      <p class="note">Unipolar nodes only use the warm side. Only bipolar nodes can go cool.</p>
+    </section>
+    <section>
+      <h2>Key</h2>
+      <div class="key">
+        <svg width="30" height="16" viewBox="0 0 30 16"><rect x="9" y="2" width="12" height="12" rx="2.5" fill="#383838" stroke="#9c9c9c" stroke-opacity=".5"/></svg><span>Sensor (set from outside)</span>
+        <svg width="30" height="16" viewBox="0 0 30 16"><circle cx="15" cy="8" r="6" fill="#383838" stroke="#9c9c9c" stroke-opacity=".5"/></svg><span>Unit</span>
+        <svg width="30" height="16" viewBox="0 0 30 16"><circle cx="15" cy="8" r="5" fill="#383838" stroke="#9c9c9c" stroke-opacity=".5"/><circle cx="15" cy="8" r="7.5" fill="none" stroke="#9c9c9c"/></svg><span>Named unit (probe)</span>
+        <svg width="30" height="16" viewBox="0 0 30 16"><path d="M15 1 L23 8 L15 15 L7 8Z" fill="#383838" stroke="#9c9c9c" stroke-opacity=".5"/></svg><span>Actuator (read from outside)</span>
+        <svg width="30" height="16" viewBox="0 0 30 16"><line x1="2" y1="8" x2="22" y2="8" stroke="#9c9c9c" stroke-width="1.6"/><path d="M28 8 L21 4.5 L21 11.5Z" fill="#9c9c9c"/></svg><span>Excites</span>
+        <svg width="30" height="16" viewBox="0 0 30 16"><line x1="2" y1="8" x2="25" y2="8" stroke="#9c9c9c" stroke-width="1.6"/><line x1="26" y1="3" x2="26" y2="13" stroke="#9c9c9c" stroke-width="2.2"/></svg><span>Inhibits</span>
+        <svg width="30" height="16" viewBox="0 0 30 16"><line x1="2" y1="8" x2="28" y2="8" stroke="#9c9c9c" stroke-width="1.6" stroke-dasharray="3 3"/></svg><span>Delayed one tick (prev)</span>
+      </div>
+      <p class="note">Edges glow with the signal they carry. A dotted loop on a unit is its memory. Drag nodes, drag the background to pan, scroll to zoom, double-click to refit.</p>
+    </section>
+  </aside>
+</main>
+<div id="tip" role="status"></div>
+<!--SCRIPT-->
+</body>
+</html>

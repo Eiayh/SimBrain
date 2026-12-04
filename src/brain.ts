@@ -22,6 +22,9 @@ export type SnapshotEntry = {
 
 export type Snapshot = { readonly tick: number; readonly entries: readonly SnapshotEntry[] }
 
+/** The numbers of one tick, indexed by node id (the position in `BrainDef.nodes`). */
+export type Frame = { readonly tick: number; readonly values: Float64Array; readonly prev: Float64Array }
+
 export class Brain {
   readonly def: BrainDef
   private readonly network: Network
@@ -93,6 +96,11 @@ export class Brain {
       return node.name === undefined ? entry : { ...entry, name: node.name }
     })
     return { tick: this.ticks, entries }
+  }
+
+  /** Copies of every node's value and previous value, indexed by node id. Cheap to keep as history for replay. */
+  frame(): Frame {
+    return { tick: this.ticks, values: this.values.slice(), prev: this.previous.slice() }
   }
 
   /** Back to the state before the first tick: initial values, sensors released, pulses dropped. */

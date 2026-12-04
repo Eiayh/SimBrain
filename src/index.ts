@@ -1,5 +1,5 @@
 export { Brain } from "./brain.ts"
-export type { Snapshot, SnapshotEntry } from "./brain.ts"
+export type { Frame, Snapshot, SnapshotEntry } from "./brain.ts"
 export { BrainBuilder, NodeRef, prev } from "./builder.ts"
 export type { Delayed, Input, SensorOptions, Source, UnitSpec } from "./builder.ts"
 export { DefinitionError } from "./errors.ts"
