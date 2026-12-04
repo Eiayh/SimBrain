@@ -28,7 +28,6 @@ export type Frame = { readonly tick: number; readonly values: Float64Array; read
 export class Brain {
   readonly def: BrainDef
   private readonly network: Network
-  private readonly ids = new Map<string, number>()
   private readonly values: Float32Array
   /** Public history is retained at node granularity for snapshots and frames. */
   private readonly previous: Float64Array
@@ -40,7 +39,6 @@ export class Brain {
   constructor(def: BrainDef) {
     this.def = def
     this.network = new Network(def)
-    for (const node of def.nodes) this.ids.set(node.path, node.id)
     this.values = new Float32Array(this.network.size)
     this.previous = new Float64Array(def.nodes.length)
     this.held = new Float32Array(def.nodes.length)
@@ -126,7 +124,7 @@ export class Brain {
   }
 
   private id(path: string): number {
-    const id = this.ids.get(path)
+    const id = this.network.program.paths.get(path)
     if (id === undefined) throw new Error(`No node at path "${path}"`)
     return id
   }

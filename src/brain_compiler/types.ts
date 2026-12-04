@@ -1,4 +1,4 @@
-import type { Activation, BrainDef, Combiner, Memory, Polarity } from "../types.ts"
+import type { Activation, Combiner, Memory, Polarity } from "../types.ts"
 
 export type Instruction =
   | { readonly op: "zero"; readonly dest: number }
@@ -25,7 +25,6 @@ export type RuntimeProgram = {
   readonly instructions: readonly Instruction[]
   readonly paths: ReadonlyMap<string, number>
   readonly actuators: readonly number[]
-  readonly definition: BrainDef
 }
 
 export type SeaNode = {

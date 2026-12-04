@@ -13,6 +13,7 @@ export function compileBrain(def: BrainDef): RuntimeProgram {
 
   const graph = buildSeaOfNodes(def)
   const graphById = new Map(graph.map((node) => [node.id, node]))
+  // Every node remains individually addressable through Brain.read(path), so node cells are observable.
   const nodeCells = Int32Array.from(def.nodes, (_, id) => id)
   const previousCells = new Int32Array(def.nodes.length).fill(-1)
   const needsPrevious = new Set<number>()
@@ -55,7 +56,6 @@ export function compileBrain(def: BrainDef): RuntimeProgram {
     instructions,
     paths: new Map(def.nodes.map((node) => [node.path, node.id])),
     actuators: def.nodes.filter((node) => node.kind === "actuator").map((node) => node.id),
-    definition: def,
   }
 }
 
