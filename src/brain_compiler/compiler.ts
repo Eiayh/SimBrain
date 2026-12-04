@@ -12,6 +12,7 @@ export function compileBrain(def: BrainDef): RuntimeProgram {
   if (analysis.errors.length) throw new DefinitionError(analysis.errors)
 
   const graph = buildSeaOfNodes(def)
+  const graphById = new Map(graph.map((node) => [node.id, node]))
   const nodeCells = Int32Array.from(def.nodes, (_, id) => id)
   const previousCells = new Int32Array(def.nodes.length).fill(-1)
   const needsPrevious = new Set<number>()
@@ -33,9 +34,8 @@ export function compileBrain(def: BrainDef): RuntimeProgram {
   for (const id of analysis.order) {
     const node = def.nodes[id]
     if (!isUnit(node)) continue
-    const seaNode = graph.find((candidate) => candidate.id === id)
-    if (!seaNode) continue
-    lowerNode(seaNode, node, nodeCells, previousCells, instructions)
+    const seaNode = graphById.get(id)
+    if (seaNode) lowerNode(seaNode, nodeCells, previousCells, instructions)
   }
 
   const initial = new Float32Array(nextCell)
@@ -61,7 +61,6 @@ export function compileBrain(def: BrainDef): RuntimeProgram {
 
 function lowerNode(
   node: SeaNode,
-  definition: UnitDef,
   nodeCells: Int32Array,
   previousCells: Int32Array,
   output: Instruction[],
