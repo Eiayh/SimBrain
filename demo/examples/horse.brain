@@ -1,0 +1,89 @@
+# Horse petting: one touch, different reactions depending on what came before.
+#
+# Sensors are pressure (0..100) on five regions. Actuators are what the horse does.
+# Fast IMPULSE pathways react to sudden change; slow PROCESSING pathways remember where the hand has been
+# and how the session has gone. Clusters between them shape the impulses:
+#
+#   trigger      edge detectors turn a sudden pressure change into a one-tick impulse
+#   inhibit      expectation damps impulses the hand's path predicted; a refractory echo stops re-firing
+#   direct       the same surprise is routed to a kick or a sidestep depending on defensiveness
+#   combine      surprises from every region sum into one alarm; a threshold turns it into a neigh
+#   sporadic     a leaky charge with a delayed self-reset emits tail flicks, faster the more irritated
+#
+# Processing reaches impulses through prev(...) (the state before this tick); impulses reach processing
+# in the same tick (a startle immediately counts against trust and raises irritation).
+
+sensor touch.muzzle, touch.neck, touch.back, touch.flank, touch.hind
+
+# --- trigger: a rise in pressure on a region fires an impulse. Slow stroking makes small ones.
+group trigger {
+  on.muzzle: rise(delta(touch.muzzle))
+  on.neck: rise(delta(touch.neck))
+  on.back: rise(delta(touch.back))
+  on.flank: rise(delta(touch.flank))
+  on.hind: rise(delta(touch.hind))
+}
+
+# --- expectation (processing): where was the hand a moment ago, so where is it going next?
+# Strokes travel muzzle -> neck -> back -> flank/hind. The neck is always a welcome place to start.
+group expectation {
+  recent.muzzle = touch.muzzle | peak 0.85
+  recent.neck = touch.neck | peak 0.85
+  recent.back = touch.back | peak 0.85
+  recent.flank = touch.flank | peak 0.85
+  ex.muzzle: 1.6*recent.neck
+  ex.neck: 80 + 1.6*recent.muzzle
+  ex.back: 1.6*recent.neck
+  ex.flank: 1.6*recent.back
+  ex.hind: 1.6*recent.back + 1.2*recent.flank
+}
+
+# --- inhibit: an impulse survives only to the extent the touch was NOT expected (multiplicative shunt),
+# and a recent alarm makes every region briefly less excitable (refractory).
+group inhibit {
+  sur.muzzle: gate(on.muzzle, invert(ex.muzzle)) - 0.6*prev(refractory)
+  sur.neck: gate(on.neck, invert(ex.neck)) - 0.6*prev(refractory)
+  sur.back: gate(on.back, invert(ex.back)) - 0.6*prev(refractory)
+  sur.flank: gate(on.flank, invert(ex.flank)) - 0.6*prev(refractory)
+  sur.hind: gate(on.hind, invert(ex.hind)) - 0.6*prev(refractory)
+}
+
+# --- combine: surprises from all regions add up; refractory is the short echo of the total.
+group combine {
+  alarm: 0.5*sur.muzzle + 0.5*sur.neck + 0.5*sur.back + 0.6*sur.flank + 0.9*sur.hind
+  refractory: alarm | peak 0.7
+}
+
+# --- state (processing): how welcome the touch is, and how the session has gone so far.
+group state {
+  contact: extreme(touch.muzzle, touch.neck, touch.back, touch.flank, touch.hind)
+  fear: alarm | peak 0.9
+  pleasure: product(contact, invert(prev(irritation)), invert(fear))
+  trust: 0.04*pleasure - 0.12*fear | mem 0.98 init 40
+  irritation: 0.6*alarm - 0.015*pleasure | mem 0.975
+  comfort: 0.15*pleasure | mem 0.85
+}
+
+# --- direct: a hind surprise goes to a kick when the horse is defensive, to a sidestep when it is not.
+# Surprises elsewhere always sidestep. fight is a soft switch on defensiveness.
+group direct {
+  defence: rise(prev(irritation) - 0.4*prev(trust))
+  fight: defence | sigmoid 25 0.2
+  to.kick: gate(sur.hind, fight) | peak 0.5
+  to.away.hind: gate(sur.hind, invert(fight))
+  to.away: extreme(to.away.hind, sur.muzzle, sur.neck, sur.back, sur.flank) | peak 0.5
+}
+
+# --- sporadic: a charge that builds with irritation, fires a one-tick spike at threshold,
+# and is reset by its own spike one tick later. Irritated horses flick more often.
+group flick {
+  charge: 0.22*irritation - 0.9*prev(spike) | mem 0.95
+  spike: charge | step 50
+  swish: spike | peak 0.6
+}
+
+out kick = to.kick
+out move.away = 0.9*to.away + 0.35*irritation
+out move.toward = comfort - 0.6*irritation
+out tail.raise = 0.8*swish + 0.4*irritation
+out neigh = alarm | step 45 peak 0.5

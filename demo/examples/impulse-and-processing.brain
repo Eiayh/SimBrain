@@ -1,0 +1,33 @@
+# Impulse and processing pathways, and what crosses between them.
+#
+# An impulse pathway is fast: it fires on an edge in a single tick and its echo dies within a few ticks.
+# A processing pathway is slow: it accumulates, leaks gently, and carries a state.
+# The four crossings, all shown below:
+#
+#   processing -> impulse, excite   tension makes the same bang hit harder (sensitised)
+#   processing -> impulse, inhibit  composure damps the same bang (gated down)
+#   impulse -> processing, excite   a startle kicks tension up
+#   impulse -> processing, inhibit  a startle knocks composure down
+#
+# Processing reaches the impulse pathway through prev(...): the slow state read at the end of the last tick.
+# That keeps the crossing acyclic, and it is the point: an impulse is decided by the state before it arrives.
+
+sensor bang, worry, calm
+
+# Impulse pathway: edge detector, then a short echo. Nothing accumulates here.
+group impulse {
+  edge: rise(delta(bang))
+  boosted: gate(edge, prev(tension))
+  damped: gate(edge, prev(composure))
+  startle: edge + 0.8*boosted - 0.9*damped | peak 0.3
+}
+
+# Processing pathway: two integrators that push against each other.
+group processing {
+  tension: 0.08*worry + 0.3*startle - 0.06*composure | mem 0.9
+  composure: 0.08*calm - 0.6*startle | mem 0.9
+}
+
+out reflex = startle
+out unease = tension
+out poise = composure

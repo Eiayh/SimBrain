@@ -1,13 +1,13 @@
 import { Brain, type BrainDef, type Frame } from "../src/index.ts"
 import { BrainView, legendGradient, type HoverInfo } from "../src/viz/index.ts"
 import { checkBrain, type Diagnostic } from "../src/lang/index.ts"
-import { SCRIPT, SCRIPT_LENGTH } from "./scene.ts"
-import sceneSource from "./scene.brain"
+import { examples, type Example } from "./examples/index.ts"
 
 const $ = <T extends HTMLElement>(id: string) => document.getElementById(id) as T
 
-const initial = checkBrain(sceneSource)
-if (!initial.def) throw new Error("The demo brain does not compile")
+let example: Example = examples[0]
+const initial = checkBrain(example.source)
+if (!initial.def) throw new Error(`The example "${example.title}" does not compile`)
 let def: BrainDef = initial.def
 let brain = new Brain(def)
 const history: Frame[] = []
@@ -91,10 +91,11 @@ let scrubbing = false
 
 function runScript(): void {
   if (!demo.checked) return
-  const t = brain.tickCount % SCRIPT_LENGTH
-  for (const event of SCRIPT) {
+  const { length, events } = example.script
+  const t = brain.tickCount % length
+  for (const event of events) {
     if (event.at === t) setSlider(event.path, event.value)
-    else if ((event.at + event.ticks) % SCRIPT_LENGTH === t) setSlider(event.path, 0)
+    else if ((event.at + event.ticks) % length === t) setSlider(event.path, 0)
   }
 }
 
@@ -155,7 +156,11 @@ scrubber.addEventListener("input", () => {
 const editor = $("source") as HTMLTextAreaElement
 const status = $("status")
 const problems = $("problems")
-editor.value = sceneSource
+const picker = $("example") as HTMLSelectElement
+const blurb = $("blurb")
+for (const ex of examples) picker.add(new Option(ex.title, ex.id))
+blurb.textContent = example.blurb
+editor.value = example.source
 
 function report(errors: readonly Diagnostic[], warnings: readonly Diagnostic[], nodes?: number): void {
   const where = (d: Diagnostic) => (d.line > 0 ? `line ${d.line}:${d.col}  ` : "")
@@ -201,7 +206,11 @@ editor.addEventListener("keydown", (e) => {
   }
 })
 $("restore").addEventListener("click", () => {
-  editor.value = sceneSource
+  const picker = $("example") as HTMLSelectElement
+const blurb = $("blurb")
+for (const ex of examples) picker.add(new Option(ex.title, ex.id))
+blurb.textContent = example.blurb
+editor.value = example.source
   apply()
 })
 

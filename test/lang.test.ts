@@ -131,7 +131,7 @@ describe("brain language: errors", () => {
 
 describe("the demo brain in both front ends", () => {
   it("behaves identically over the demo script", () => {
-    const text = readFileSync(new URL("../demo/scene.brain", import.meta.url), "utf8")
+    const text = readFileSync(new URL("../demo/examples/touch-reactions.brain", import.meta.url), "utf8")
     const a = new Brain(compileBrain(text))
     const b = new Brain(buildScene())
     const probes = ["comfort/trust", "startle/startle", "mood/valence", "mood/arousal"]

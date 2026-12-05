@@ -52,6 +52,7 @@
   #editor { width: 400px; flex: none; border-right: 1px solid var(--hairline); display: flex; flex-direction: column; min-height: 0; }
   #editor .bar2 { display: flex; align-items: center; gap: 10px; padding: 8px 12px; border-bottom: 1px solid var(--hairline); }
   #editor h2 { font-size: 11px; font-weight: 600; letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin: 0; flex: 1; }
+  .blurb { margin: 0; padding: 8px 12px; border-bottom: 1px solid var(--hairline); }
   #source { flex: 1; min-height: 0; resize: none; border: 0; background: var(--page); color: var(--ink); font: 12.5px/1.5 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; padding: 10px 12px; tab-size: 2; white-space: pre; }
   #source:focus-visible { outline: 2px solid #338ced; outline-offset: -2px; }
   #status { padding: 6px 12px; border-top: 1px solid var(--hairline); font-size: 12px; }
@@ -85,7 +86,8 @@
 </header>
 <main>
   <section id="editor" aria-label="Brain source">
-    <div class="bar2"><h2>Brain source</h2><button id="restore" type="button">Restore example</button></div>
+    <div class="bar2"><select id="example" aria-label="Example brain"></select><span class="grow"></span><button id="restore" type="button">Restore</button></div>
+    <p id="blurb" class="note blurb"></p>
     <textarea id="source" spellcheck="false" aria-label="Brain source code"></textarea>
     <div id="status" role="status"></div>
     <ul id="problems"></ul>

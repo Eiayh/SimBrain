@@ -64,7 +64,7 @@ view.setFrame(brain.frame())
 - Arrowhead edges excite, flat-bar edges inhibit, dotted edges are delayed (`prev`). An edge is coloured by the signal it carries (weight x source value).
 - Groups are drawn as halos; sibling groups are pushed apart. A named unit has an outer ring; a unit with memory has a small dotted loop.
 - Nodes bob when their value jumps. Drag a node (it follows on a spring), drag the background to pan, scroll to zoom, double-click to refit. `onHover` gives tooltip data.
-- `npm run demo` bundles a demo brain (editable as text beside the view) with sensor sliders, a tick scrubber and an event script into `dist/demo.html` (needs esbuild).
+- `npm run demo` bundles the example brains (a picker and an editable source beside the view) with sensor sliders, a tick scrubber and an event script into `dist/demo.html` (needs esbuild).
 
 ## Layout
 
@@ -80,7 +80,7 @@ view.setFrame(brain.frame())
 | `src/viz/layout.ts` | Force layout (Barnes-Hut repulsion, springs, group cohesion, soft pins) |
 | `src/viz/render.ts` | `BrainView`: canvas renderer and pointer interaction |
 | `src/viz/colors.ts` | Activation colour scale (OKLab, dark-surface palette) |
-| `demo/` | Demo brain and page; `scripts/build-demo.mjs` bundles it |
+| `demo/` | Demo page with a source editor; `demo/examples/` holds the example brains (`.brain`) and their sensor scripts; `scripts/build-demo.mjs` bundles it |
 
 ## Development
 

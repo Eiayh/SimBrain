@@ -9,7 +9,7 @@ const def = compileBrain(text)   // throws BrainSourceError (a DefinitionError) 
 const r = checkBrain(text)       // never throws: { def?, errors, warnings }, each with line and col
 ```
 
-`demo/scene.brain` is the demo brain in this language. `npm run demo` opens it in an editor beside the live view; edits apply as you type.
+The example brains are in `demo/examples/` (`horse.brain`, `impulse-and-processing.brain`, `touch-reactions.brain`). `npm run demo` opens it in an editor beside the live view; edits apply as you type.
 
 ## Example
 
