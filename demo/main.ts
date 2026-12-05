@@ -205,14 +205,16 @@ editor.addEventListener("keydown", (e) => {
     editor.setRangeText("  ", editor.selectionStart, editor.selectionEnd, "end")
   }
 })
-$("restore").addEventListener("click", () => {
-  const picker = $("example") as HTMLSelectElement
-const blurb = $("blurb")
-for (const ex of examples) picker.add(new Option(ex.title, ex.id))
-blurb.textContent = example.blurb
-editor.value = example.source
+function loadExample(next: Example): void {
+  example = next
+  blurb.textContent = next.blurb
+  editor.value = next.source
+  picker.value = next.id
+  demo.checked = true
   apply()
-})
+}
+picker.addEventListener("change", () => loadExample(examples.find((e) => e.id === picker.value) ?? examples[0]))
+$("restore").addEventListener("click", () => loadExample(example))
 
 report([], initial.warnings, def.nodes.length)
 tickOnce()
