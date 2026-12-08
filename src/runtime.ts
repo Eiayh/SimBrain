@@ -2,6 +2,7 @@
 import { compileBrain } from "./brain_compiler/index.ts"
 import { executeInstructions, executePrelude } from "./brain_compiler/interpreter.ts"
 import type { RuntimeProgram } from "./brain_compiler/types.ts"
+import type { CompiledBrain } from "./compiled_brain.ts"
 import type { BrainDef } from "./types.ts"
 
 export class Network {
@@ -11,23 +12,15 @@ export class Network {
   readonly sensorIds: readonly number[]
   readonly actuatorIds: readonly number[]
 
-  constructor(def: BrainDef) {
-    this.program = compileBrain(def)
+  constructor(input: BrainDef | CompiledBrain) {
+    this.program = "program" in input ? input.program : compileBrain(input)
+    this.sensorIds = input.nodes.filter((node) => node.kind === "sensor").map((node) => node.id)
     this.size = this.program.stateSize
     this.initial = this.program.initial
-    this.sensorIds = Array.from(def.nodes.filter((node) => node.kind === "sensor"), (node) => node.id)
     this.actuatorIds = this.program.actuators
   }
 
-  stepPrelude(state: Float32Array): void {
-    executePrelude(this.program, state)
-  }
-
-  execute(state: Float32Array): void {
-    executeInstructions(this.program, state)
-  }
-
-  cell(nodeId: number): number {
-    return this.program.nodeCells[nodeId]
-  }
+  stepPrelude(state: Float32Array): void { executePrelude(this.program, state) }
+  execute(state: Float32Array): void { executeInstructions(this.program, state) }
+  cell(nodeId: number): number { return this.program.nodeCells[nodeId] }
 }

@@ -4,19 +4,12 @@ export { BrainBuilder, NodeRef, prev } from "./builder.ts"
 export type { Delayed, Input, SensorOptions, Source, UnitSpec } from "./builder.ts"
 export { DefinitionError } from "./errors.ts"
 export { retainFromHalfLife } from "./math.ts"
+export { compileToCompiledBrain } from "./compiled_brain.ts"
+export type { CompiledBrain, CompiledNode } from "./compiled_brain.ts"
+export { decodeBrain, encodeBrain } from "./brain_file.ts"
 export * as ops from "./ops.ts"
 export { RANGE } from "./types.ts"
 export type {
-  Activation,
-  BrainDef,
-  Combiner,
-  Edge,
-  GroupDef,
-  Memory,
-  NodeDef,
-  Polarity,
-  SensorDef,
-  UnitDef,
-  Warning,
-  WarningCode,
+  Activation, BrainDef, Combiner, Edge, GroupDef, Memory, NodeDef, Polarity,
+  SensorDef, UnitDef, Warning, WarningCode,
 } from "./types.ts"
